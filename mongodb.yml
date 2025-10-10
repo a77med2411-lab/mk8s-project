@@ -1,0 +1,120 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mongodb-deployment
+  namespace: mongo-db 
+  labels:
+    app: mongo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mongo
+  template:
+    metadata:
+      labels:
+        app: mongo
+    spec:
+      containers:
+      - name: mongo
+        image: mongo:4.4
+        ports:
+          - containerPort: 27017
+
+        envFrom:
+        - secretRef:
+           name: db-secret
+
+        volumeMounts:
+        - mountPath: /data/db
+          name: mongodb-pvc
+
+      volumes:
+      - name: mongodb-pvc
+        persistentVolumeClaim:
+          claimName: pvc-demo
+
+      tolerations:
+      - key: "key"
+        operator: "Equal" 
+        value: "db"
+        effect: "NoSchedule"
+
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: pv-demo
+  namespace: mongo-db 
+  labels:
+    type: mongo
+spec:
+  capacity:
+    storage: 1Gi
+  accessModes:
+    - ReadWriteOnce
+  hostPath:
+    path: /data/db
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: manual
+
+  
+--- 
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pvc-demo
+  namespace: mongo-db 
+spec:
+  selector:
+    matchLabels:
+      type: mongo
+
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+  storageClassName: manual
+--- 
+apiVersion: v1
+kind: Secret
+metadata:
+  name: db-secret
+  namespace: mongo-db 
+type: Opaque
+data:
+  MONGO_INITDB_ROOT_PASSWORD: "YWRtaW4xMjM="
+  MONGO_INITDB_ROOT_USERNAME: "YWRtaW4="
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongodb-service
+  namespace: mongo-db 
+spec:
+  selector:
+    app: mongo
+  ports:
+    - protocol: TCP
+      port: 27017
+      targetPort: 27017
+
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-mongo-express
+  namespace: mongo-db
+spec:
+  podSelector: {}  
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          name: mongo-express   
+    ports:
+    - protocol: TCP
+      port: 27017          
